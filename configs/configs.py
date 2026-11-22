@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     VIP_CFS_ON: bool = Field(default=True, alias="VIP_CFS_ON")
     SEND_MAIL: bool = Field(default=False, alias="SEND_MAIL")
     TIME_ZONE: str = Field(default="Asia/Ho_Chi_Minh", alias="TIME_ZONE")
+    PREFIX_TAG_CFS: str = Field(default="cfs", alias="PREFIX_TAG_CFS")
+    USE_HASHTAG: bool = Field(default=True, alias="USE_HASHTAG")
 
     BABEL_DEFAULT_LOCALE: str = Field(default="en", alias="BABEL_DEFAULT_LOCALE")
     BABEL_TRANSLATION_DIRECTORIES: str = Field(

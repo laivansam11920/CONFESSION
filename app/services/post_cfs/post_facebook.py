@@ -3,7 +3,8 @@ from app.database import db
 from app.utils.logger import console
 from app.base import PostFacebook
 
-from requests import post
+from requests import post, Response
+from typing import Any
 
 from flask_babel import gettext as _
 
@@ -43,7 +44,7 @@ class PostFacebookCommon(PostFacebook):
             post_text: str = Config.TOPIC_SENTENCE
             _count_post: int = 0
 
-            ignore_cfs_id = []
+            ignore_cfs_id: list[str] = []
 
             for docs in data:
 
@@ -56,7 +57,12 @@ class PostFacebookCommon(PostFacebook):
                         ignore_cfs_id.append(confession_id)
                     continue
 
-                post_text += f"\n#cfs{cfs_count}\n"
+                hashtag: str = ""
+
+                if Config.USE_HASHTAG:
+                    hashtag = "#"
+
+                post_text += f"\n{hashtag}{Config.PREFIX_TAG_CFS}{cfs_count}\n"
                 post_text += f"{confession_text}\n"
                 post_text += f"-> {admin_comment}\n" if admin_comment else "\n"
                 _count_post += 1
@@ -67,13 +73,16 @@ class PostFacebookCommon(PostFacebook):
                     post_text += _(f"Maintain: ") + f"{g_name}\n"
                 post_text += _("link gửi confession: ") + f"{link_cfs_post}\n"
 
-            payload = {"message": post_text, "access_token": self.page_access_token}
+            payload: dict[str, str] = {
+                "message": post_text,
+                "access_token": self.page_access_token,
+            }
 
             if not _count_post:
                 return False
 
-            res = post(self.url, data=payload, timeout=5)
-            fb_data = res.json()
+            res: Response = post(self.url, data=payload, timeout=5)
+            fb_data: Any = res.json()
 
             if res.status_code != 200:
                 console.warning(
