@@ -67,11 +67,13 @@ class PostFacebookCommon(PostFacebook):
                 post_text += f"-> {admin_comment}\n" if admin_comment else "\n"
                 _count_post += 1
 
+            post_text += self.long_line
+
             if link_cfs_post := Config.RENDER_EXTERNAL_URL:
-                post_text += self.long_line
-                if g_name := Config.NAME_GROUP_USE_PROJECT:
-                    post_text += _(f"Maintain: ") + f"{g_name}\n"
                 post_text += _("link gửi confession: ") + f"{link_cfs_post}\n"
+
+            if g_name := Config.NAME_GROUP_USE_PROJECT:
+                post_text += _(f"Maintain: ") + f"{g_name}\n"
 
             payload: dict[str, str] = {
                 "message": post_text,
