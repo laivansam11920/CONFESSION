@@ -13,7 +13,7 @@ class ConfessionNotFoundException(BaseAppException):
             else "Confession not found."
         )
         super().__init__(
-            message=msg,
+            msg=msg,
             status_code=404,
             error_code="CONFESSION_NOT_FOUND",
             payload={"cfs_id": cfs_id} if cfs_id else None,
