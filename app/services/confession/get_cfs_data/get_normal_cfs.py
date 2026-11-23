@@ -3,13 +3,11 @@ from app.core.db import get_database
 from app.core.exceptions.confession import ConfessionNotFoundException
 from app.models.confession import ConfessionDataSchema
 
-from uuid import UUID
-
 
 class GetNormalCfs(GetCfs):
 
     @staticmethod
-    def get(cfs_id: UUID | None) -> ConfessionDataSchema:
+    def get(cfs_id: str | None) -> ConfessionDataSchema:
 
         if cfs_id is None:
             raise ConfessionNotFoundException()

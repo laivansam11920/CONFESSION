@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from uuid import UUID, uuid4
+from uuid import uuid4
 from datetime import datetime, timezone
 
 __all__ = ["ConfessionDataSchema"]
@@ -8,7 +8,7 @@ __all__ = ["ConfessionDataSchema"]
 @dataclass(kw_only=True, slots=True)
 class ConfessionDataSchema:
 
-    cfs_id: UUID = field(default_factory=uuid4)
+    cfs_id: str = field(default_factory=lambda: str(uuid4()))
     cfs_content: str
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
