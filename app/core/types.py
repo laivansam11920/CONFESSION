@@ -7,4 +7,5 @@ type GetDataResult[_DocumentType: Mapping[str, Any]] = Optional[_DocumentType] |
 ]
 
 type ItemsOfConfessionData = Literal["cfs_id", "cfs_content", "created_at"]
+type ConfessionFieldPath = ItemsOfConfessionData | str
 type AllowCollection = Literal["docs"]
