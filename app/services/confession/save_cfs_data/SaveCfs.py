@@ -1,0 +1,3 @@
+class SaveCfs:
+
+    def save_data_to_db(self): ...

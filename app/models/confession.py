@@ -7,6 +7,9 @@ __all__ = ["ConfessionDataSchema"]
 
 @dataclass(kw_only=True, slots=True)
 class ConfessionDataSchema:
+    """
+    name_collection: docs
+    """
 
     cfs_id: str = field(default_factory=lambda: str(uuid4()))
     cfs_content: str
