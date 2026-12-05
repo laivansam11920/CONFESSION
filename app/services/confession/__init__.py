@@ -1,16 +1,24 @@
 from app.core.db import get_database
 from app.core.types import ItemsOfConfessionData, AllowCollection
+from app.models.confession import ConfessionDataSchema
 
 from typing import Any, get_args, Optional
-
 
 # TEST
 class Confession:
     """Truy xuất nhanh dữ liệu confession theo bộ lọc (`filters`) và tên field (`item`).
 
     For example:
+
+        # Get item
         >>> cfs = Confession(filters={"cfs_id": "1234"})
         >>> content = cfs["cfs_content"]
+
+        # Delete item
+        >>> del cfs["cfs_id"]
+
+        # Add item
+        >>> cfs.append(...)
     """
 
     collection: str
@@ -58,8 +66,17 @@ class Confession:
 
     def __delitem__(self, key): ...
 
-    def append(self): ...
+    def append(self, cfs_data: ConfessionDataSchema) -> None:
 
-a = Confession({"content": {}})
+        if not isinstance(cfs_data, ConfessionDataSchema):
+            raise TypeError("cfs_data must be a ConfessionDataSchema")
 
-print(a["cfs_id"])
+    def exists(self) -> bool:
+        # UPDATE
+        return (
+            self.db[self.collection].find_one(
+                filter=self.filters,
+                projection={"_id": 1},
+            )
+            is not None
+        )
