@@ -1,19 +1,50 @@
-from typing import Any, Iterator
 from pymongo.database import Database
+
+from typing import Any
+
 from app.core.db import get_database
+from app.core.types import GetDataResult
 
 __all__ = ["get_data_mongo"]
 
+
 def get_data_mongo(
-    db_name: str = "",
+    collection_name: str = "",
     mode: str = "find_one",
     data: dict | None = None,
     filters: dict | None = None,
-    *args, **kwargs,
-) -> dict[str, Any] | list[dict[str, Any]] | Iterator[dict[str, Any]] | None:
+    *args,
+    **kwargs,
+) -> GetDataResult:
+    """Query documents from a MongoDB collection.
+
+    Args:
+        collection_name: Target MongoDB collection name (cannot be empty).
+        mode: Query mode, either ``"find_one"`` or ``"find"`` (default: ``"find_one"``).
+        data: Query filter document passed to MongoDB (required; cannot be ``None``).
+        filters: Projection document specifying fields to include or exclude
+            (default: ``{"_id": 0}``).
+        *args: Additional positional arguments reserved for future extensions.
+        **kwargs: Additional keyword arguments reserved for future extensions.
+
+    Returns:
+        A single matching document (dict or ``None``) when ``mode="find_one"``,
+        or a cursor/result matching ``GetDataResult`` when ``mode="find"``.
+
+    Raises:
+        ValueError: If ``collection_name`` is empty, ``data`` is ``None``, or
+            ``mode`` is not ``"find"`` or ``"find_one"``.
+
+    Example:
+        doc = get_data_mongo(
+            collection_name="users",
+            mode="find_one",
+            data={"email": "laivansam11920@gmail.com"}
+        )
+    """
     db: Database[Any] = get_database()
 
-    if not db_name:
+    if not collection_name:
         raise ValueError("Missing required argument: 'db_name'")
 
     if data is None:
@@ -25,7 +56,7 @@ def get_data_mongo(
     if filters is None:
         filters = {"_id": 0}
 
-    collection = db[db_name]
+    collection = db[collection_name]
 
     if mode == "find_one":
         return collection.find_one(data, filters)
