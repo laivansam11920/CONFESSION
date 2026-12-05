@@ -62,8 +62,10 @@ class MongoDB(DatabaseBase):
             return self.connect()
         return self._db
 
-    def create_index(self):
+    def create_index(self) -> None:
         try:
+            if self._db is None:
+                self.get_db()
             self._db.docs.create_index("cfs_id", unique=True, background=True)
         except (PyMongoError, Exception):
             ...
