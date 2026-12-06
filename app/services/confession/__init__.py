@@ -1,42 +1,29 @@
 from app.core.db import get_database
-from app.core.types import ItemsOfConfessionData, AllowCollection, ConfessionFieldPath
+from app.core.types import ItemsOfConfessionData, AllowCollection
 from app.models.confession import ConfessionDataSchema
 
 from typing import Any, get_args, Optional
+from collections.abc import Callable
 from dataclasses import asdict
+from functools import wraps
+
+__all__ = ["Confession"]
 
 
 # TEST
 class Confession:
-    """Provide lightweight single-confession operations on a MongoDB collection.
-
-    Scoped to a single confession record matched by `filters` and `name_collection`.
-
-    Examples:
-        >>> cfs = Confession(filters={"cfs_id": "1234"})
-        >>> content = cfs["cfs_content"]  # Fetch a specific field
-        >>> del cfs["cfs_id"]             # Unset a field on the matched document
-        >>> new_filter = cfs.append(data) # Insert a new record and get a filter dict
-    """
 
     collection: str
-    filters: Optional[dict[str, Any]]
+    filters: dict[ItemsOfConfessionData, Any]
+    db: Any
+    _data: dict | None
 
     def __init__(
         self,
-        filters: Optional[dict[str, Any]],
+        filters: dict[ItemsOfConfessionData, Any],
         name_collection: AllowCollection = "docs",
+        db: Any = None,
     ) -> None:
-        """Initialize a single-confession accessor with query filters and target collection.
-
-        Args:
-            filters: Non-empty dictionary used to locate the target confession document.
-            name_collection: Target MongoDB collection name. Defaults to `"docs"`.
-
-        Raises:
-            ValueError: If `filters` is empty/None or `name_collection` is not allowed.
-            TypeError: If `filters` is not a `dict`.
-        """
 
         if not filters:
             raise ValueError("No filters provided")
@@ -51,58 +38,44 @@ class Confession:
                 f"Invalid collection: {name_collection}. Expected one of {VALID_COLLECTION}"
             )
 
-        self.db = get_database()
+        self.db = db if db is not None else get_database()
         self.collection = name_collection
         self.filters = filters
+        self._data = self.db[self.collection].find_one(
+            filter=self.filters,
+        )
 
-    def __getitem__(self, item: ItemsOfConfessionData) -> Any:
-        """Retrieve a single projected field from the first matching confession document.
+    @staticmethod
+    def _check_filters(func: Callable):
+        @wraps(func)
+        def wrapper(instance: "Confession", *args, **kwargs):
+            if not instance.filters:
+                raise ValueError(f"`filters` is required for {func.__name__}().")
+            return func(instance, *args, **kwargs)
 
-        Excludes `_id` and projects only the requested `item` field.
+        return wrapper
 
-        Args:
-            item: Allowed field name from `ItemsOfConfessionData`.
-
-        Returns:
-            A dictionary containing the requested field if a document matches, or `None` otherwise.
-
-        Raises:
-            ValueError: If `filters` is missing or empty.
-            KeyError: If `item` is not a valid field name.
-        """
-
-        if not self.filters:
-            raise ValueError("`filters` is required for __getitem__().")
+    @_check_filters
+    def __getitem__(self, item: ItemsOfConfessionData) -> Optional[Any]:
 
         if item not in (VALID_ITEMS := get_args(ItemsOfConfessionData.__value__)):
             raise KeyError(f"Invalid item: {item}. Expected one of {VALID_ITEMS}")
 
-        return self.db[self.collection].find_one(
-            filter=self.filters,
-            projection={"_id": 0, item: 1},
+        _data: dict = (
+            self.db[self.collection].find_one(
+                filter=self.filters,
+                projection={"_id": 0, item: 1},
+            )
+            or {}
         )
 
-    def __delitem__(self, key: ConfessionFieldPath) -> None:
-        """Remove a single field (`$unset`) from the document matching `self.filters`.
+        return _data.get(item)
 
-        Args:
-            key: Top-level field name or dot-separated nested path (e.g. ``"cfs_data.example.id"``).
+    @_check_filters
+    def __delitem__(self, key: ItemsOfConfessionData) -> None:
 
-        Raises:
-            ValueError: If `filters` is `None`.
-            KeyError: If `key` is not a valid field name.
-
-        Examples:
-            >>> cfs_test = Confession(filters={"cfs_id": "1234"})
-            >>> del cfs_test["cfs_id"]  # Case 1: Top-level field
-            >>> del cfs_test["cfs_data.example.id"]  # Case 2: Nested field via dot notation
-        """
-
-        if self.filters is None:
-            raise ValueError("`filters` is required for __delitem__().")
-
-        if key not in (VALID_ITEMS := get_args(ConfessionFieldPath.__value__)):
-            raise KeyError(f"Invalid item: {key!r}. Expected one of {VALID_ITEMS}")
+        if key not in (VALID_ITEMS := get_args(ItemsOfConfessionData.__value__)):
+            raise KeyError(f"Invalid item: {key}. Expected one of {VALID_ITEMS}")
 
         self.db[self.collection].update_one(
             filter=self.filters,
@@ -113,38 +86,19 @@ class Confession:
             },
         )
 
-    def append(self, cfs_data: ConfessionDataSchema, /) -> dict[str, str]:
-        """Insert a new confession into the collection and return a filter by `cfs_id`.
-
-        Args:
-            cfs_data: Positional-only `ConfessionDataSchema` instance to serialize and insert.
-
-        Returns:
-            A new filter dictionary (`{"cfs_id": cfs_data.cfs_id}`) for subsequent lookups.
-
-        Raises:
-            TypeError: If `cfs_data` is not an instance of `ConfessionDataSchema`.
-        """
+    def append(
+        self, cfs_data: ConfessionDataSchema, /, *args, **kwargs
+    ) -> dict[str, str]:
 
         if not isinstance(cfs_data, ConfessionDataSchema):
             raise TypeError("cfs_data must be a ConfessionDataSchema")
 
-        self.db.docs.insert_one(asdict(cfs_data))  # TODO: docs -> [name_collection]
+        self.db[self.collection].insert_one(asdict(cfs_data))
 
-        return {"cfs_id": cfs_data.cfs_id}  # New fiter
+        return {"cfs_id": cfs_data.cfs_id}
 
+    @_check_filters
     def exists(self) -> bool:
-        """Check whether at least one confession document matches `self.filters`.
-
-        Returns:
-            `True` if a matching document exists, otherwise `False`.
-
-        Raises:
-            ValueError: If `filters` is missing or empty.
-        """
-
-        if not self.filters:
-            raise ValueError("`filters` is required for exist().")
 
         return (
             self.db[self.collection].find_one(
@@ -154,22 +108,36 @@ class Confession:
             is not None
         )
 
-    def delete_one(self) -> int:
-        """Delete the first confession document matching `self.filters`.
+    @_check_filters
+    def delete(self) -> int:
 
-        Returns:
-            The number of deleted documents (`0` or `1`).
-
-        Raises:
-            ValueError: If `filters` is `None`.
-        """
-
-        if self.filters is None:
-            raise ValueError("`filters` is required for delete_one().")
-
-        result = self.db[self.collection].delete_one(
-            filter=self.filters,
+        return (
+            self.db[self.collection]
+            .delete_one(
+                filter=self.filters,
+            )
+            .deleted_count
         )
 
-        return result.deleted_count
+    @_check_filters
+    def get(
+        self,
+        item: ItemsOfConfessionData,
+        default: Optional[Any] = None,
+        /,
+        *args,
+        **kwargs,
+    ) -> Optional[Any]:
 
+        if item not in (VALID_ITEMS := get_args(ItemsOfConfessionData.__value__)):
+            raise KeyError(f"Invalid item: {item}. Expected one of {VALID_ITEMS}")
+
+        _data: dict = (
+            self.db[self.collection].find_one(
+                filter=self.filters,
+                projection={"_id": 0, item: 1},
+            )
+            or {}
+        )
+
+        return _data.get(item, default)

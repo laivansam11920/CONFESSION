@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from uuid import uuid4
 from datetime import datetime, timezone
 
@@ -18,3 +18,7 @@ class ConfessionDataSchema:
     @property
     def get_id_str(self) -> str:
         return str(self.cfs_id)
+
+    @classmethod
+    def field_names(cls) -> list[str]:
+        return [f.name for f in fields(cls)]
