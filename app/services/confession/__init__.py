@@ -9,6 +9,8 @@ from functools import wraps
 
 __all__ = ["Confession"]
 
+from types import TracebackType
+
 
 # TEST
 class Confession:
@@ -16,7 +18,7 @@ class Confession:
     collection: str
     filters: dict[ItemsOfConfessionData, Any]
     db: Any
-    _data: dict | None
+    _snapshot: Optional[dict]
 
     def __init__(
         self,
@@ -41,9 +43,20 @@ class Confession:
         self.db = db if db is not None else get_database()
         self.collection = name_collection
         self.filters = filters
-        self._data = self.db[self.collection].find_one(
-            filter=self.filters,
-        )
+        self._snapshot: Optional[dict] = None
+
+    def __enter__(self):
+
+        self._snapshot = self.db[self.collection].find_one(filter=self.filters) or {}
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        self._snapshot = None
 
     @staticmethod
     def _check_filters(func: Callable):
@@ -56,20 +69,35 @@ class Confession:
         return wrapper
 
     @_check_filters
-    def __getitem__(self, item: ItemsOfConfessionData) -> Optional[Any]:
+    def _fetch_field(self, item: ItemsOfConfessionData, default: Any = None) -> Any:
 
         if item not in (VALID_ITEMS := get_args(ItemsOfConfessionData.__value__)):
             raise KeyError(f"Invalid item: {item}. Expected one of {VALID_ITEMS}")
 
-        _data: dict = (
-            self.db[self.collection].find_one(
-                filter=self.filters,
-                projection={"_id": 0, item: 1},
-            )
-            or {}
+        if self._snapshot is not None:
+            return self._snapshot.get(item, default)
+
+        doc = self.db[self.collection].find_one(
+            filter=self.filters,
+            projection={"_id": 0, item: 1},
         )
 
-        return _data.get(item)
+        return doc.get(item, default) if doc else default
+
+    @_check_filters
+    def __getitem__(self, item: ItemsOfConfessionData) -> Optional[Any]:
+        return self._fetch_field(item)
+
+    @_check_filters
+    def get(
+        self,
+        item: ItemsOfConfessionData,
+        default: Optional[Any] = None,
+        /,
+        *args,
+        **kwargs,
+    ) -> Optional[Any]:
+        return self._fetch_field(item, default)
 
     @_check_filters
     def __delitem__(self, key: ItemsOfConfessionData) -> None:
@@ -86,6 +114,9 @@ class Confession:
             },
         )
 
+        if self._snapshot is not None:
+            self._snapshot.pop(key, None)
+
     def append(
         self, cfs_data: ConfessionDataSchema, /, *args, **kwargs
     ) -> dict[str, str]:
@@ -100,6 +131,9 @@ class Confession:
     @_check_filters
     def exists(self) -> bool:
 
+        if self._snapshot is not None:
+            return bool(self._snapshot)
+
         return (
             self.db[self.collection].find_one(
                 filter=self.filters,
@@ -110,34 +144,9 @@ class Confession:
 
     @_check_filters
     def delete(self) -> int:
-
-        return (
-            self.db[self.collection]
-            .delete_one(
-                filter=self.filters,
-            )
-            .deleted_count
+        deleted: int = (
+            self.db[self.collection].delete_one(filter=self.filters).deleted_count
         )
-
-    @_check_filters
-    def get(
-        self,
-        item: ItemsOfConfessionData,
-        default: Optional[Any] = None,
-        /,
-        *args,
-        **kwargs,
-    ) -> Optional[Any]:
-
-        if item not in (VALID_ITEMS := get_args(ItemsOfConfessionData.__value__)):
-            raise KeyError(f"Invalid item: {item}. Expected one of {VALID_ITEMS}")
-
-        _data: dict = (
-            self.db[self.collection].find_one(
-                filter=self.filters,
-                projection={"_id": 0, item: 1},
-            )
-            or {}
-        )
-
-        return _data.get(item, default)
+        if deleted and self._snapshot is not None:
+            self._snapshot.clear()
+        return deleted
